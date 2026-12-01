@@ -1616,6 +1616,7 @@ public class HarnessAgent implements Agent, AutoCloseable {
 
         io.agentscope.harness.agent.bus.MessageBus messageBus;
         java.time.Duration asyncToolTimeout;
+        boolean executionHostHandlesAsyncWork;
         io.agentscope.harness.agent.bus.AsyncToolRegistry asyncToolRegistry;
 
         io.agentscope.harness.agent.team.TeamClient teamsModeClient;
@@ -2424,6 +2425,15 @@ public class HarnessAgent implements Agent, AutoCloseable {
         }
 
         /**
+         * Uses the execution host's inbox and tool/delegation lifecycle. The Harness then skips
+         * local background tooling and its workspace bus. Register the host's tools explicitly.
+         */
+        public Builder executionHostHandlesAsyncWork() {
+            this.executionHostHandlesAsyncWork = true;
+            return this;
+        }
+
+        /**
          * Sets the {@link io.agentscope.harness.agent.bus.MessageBus} for inbox-based message delivery.
          * When set, an {@link InboxMiddleware} is automatically registered to drain the session's
          * inbox before each reasoning step.
@@ -2954,6 +2964,17 @@ public class HarnessAgent implements Agent, AutoCloseable {
                 }
             }
 
+            if (executionHostHandlesAsyncWork
+                    && (messageBus != null
+                            || asyncToolTimeout != null
+                            || asyncToolRegistry != null
+                            || teamsModeClient != null
+                            || taskRepository != null
+                            || !subagentDeclarations.isEmpty()
+                            || !customSubagentFactories.isEmpty()))
+                throw new IllegalArgumentException(
+                        "Register asynchronous tools and subagents with the execution host");
+
             PeriodicGate periodicGate =
                     distributedStore != null
                             ? new StoreBackedPeriodicGate(distributedStore.baseStore())
@@ -3058,12 +3079,12 @@ public class HarnessAgent implements Agent, AutoCloseable {
             // ---- MessageBus / AsyncToolRegistry: workspace defaults ----
             // If not set explicitly or via DistributedStore, fall back to workspace-backed
             // implementations that use the same AbstractFilesystem as the rest of the agent.
-            if (messageBus == null && filesystem != null) {
+            if (!executionHostHandlesAsyncWork && messageBus == null && filesystem != null) {
                 messageBus =
                         new io.agentscope.harness.agent.bus.WorkspaceMessageBus(
                                 filesystem, ".agentscope/bus");
             }
-            if (asyncToolRegistry == null && filesystem != null) {
+            if (!executionHostHandlesAsyncWork && asyncToolRegistry == null && filesystem != null) {
                 asyncToolRegistry =
                         new io.agentscope.harness.agent.bus.WorkspaceAsyncToolRegistry(
                                 filesystem, ".agentscope/bus/async-tools");
@@ -3207,7 +3228,12 @@ public class HarnessAgent implements Agent, AutoCloseable {
             }
 
             Object capturedSubagentMw = null;
-            if (!leafSubagent && !disableSubagents && model != null) {
+            boolean localSubagents =
+                    !executionHostHandlesAsyncWork
+                            && !leafSubagent
+                            && !disableSubagents
+                            && model != null;
+            if (localSubagents) {
                 if (filesystem != null && !disableDynamicSubagents) {
                     DynamicSubagentsMiddleware dynMw =
                             HarnessAgentBuilderSupport.buildDynamicSubagentsMiddleware(
@@ -3519,7 +3545,7 @@ public class HarnessAgent implements Agent, AutoCloseable {
                     name,
                     resolvedWorkspace,
                     filesystem.getClass().getSimpleName(),
-                    !leafSubagent && !disableSubagents && model != null);
+                    localSubagents);
 
             // ---- Build inner ReActAgent ----
             inner.middleware(new HarnessToolBindings(Collections.unmodifiableMap(frameworkTools)));
