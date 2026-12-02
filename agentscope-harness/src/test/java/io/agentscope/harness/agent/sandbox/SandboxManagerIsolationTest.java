@@ -361,7 +361,7 @@ class SandboxManagerIsolationTest {
 
     @Test
     void mismatchedManagerAndStateStoreAgentIdsAreRejected() {
-        when(stateStore.agentId()).thenReturn("other-agent");
+        when(stateStore.getAgentId()).thenReturn("other-agent");
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -491,7 +491,7 @@ class SandboxManagerIsolationTest {
         SessionSandboxStateStore workerStore = storeScopedTo("worker-agent");
         when(parentStore.load(any())).thenReturn(Optional.empty());
         when(workerStore.load(any())).thenReturn(Optional.empty());
-        when(client.create(any(), any(), any())).thenReturn(freshSandbox);
+        when(client.create(any(), any(), any(), any())).thenReturn(freshSandbox);
 
         List<SandboxIsolationKey> guardKeys = new ArrayList<>();
         SandboxExecutionGuard guard =

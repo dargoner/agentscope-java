@@ -163,9 +163,7 @@ class SessionSandboxStateStoreTest {
     }
 
     @Test
-    void sessionScope_slotMatchesGuardValue_compositionsStayInLockstep() throws Exception {
-        // SESSION is self-consistent (both sides use the key's value), but pin it anyway so a
-        // future change to either side surfaces here instead of in production.
+    void sessionScope_slotStaysScopedByAgentViaWorkspaceKey() throws Exception {
         RecordingStateStore stateStore = new RecordingStateStore();
         SessionSandboxStateStore recordingStore =
                 new SessionSandboxStateStore(stateStore, AGENT_ID);
@@ -175,9 +173,9 @@ class SessionSandboxStateStoreTest {
         recordingStore.save(slotKey, JSON);
 
         assertEquals(
-                "sandbox/session/" + guardKey.getValue(),
+                "sandbox/session/" + SandboxWorkspaceKey.from(guardKey, AGENT_ID).getStableId(),
                 stateStore.lastSessionId,
-                "the slot and the execution-guard key drifted for SESSION scope");
+                "the SESSION slot must stay scoped by agent via the workspace key");
     }
 
     @Test
