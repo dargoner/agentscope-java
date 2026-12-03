@@ -214,11 +214,7 @@ public final class TokenAccountingService {
                             countText(use.getId()),
                             saturatedAdd(
                                     countText(use.getName()),
-                                    saturatedAdd(
-                                            countText(
-                                                    JsonUtils.getJsonCodec()
-                                                            .toJson(use.getInput())),
-                                            countText(use.getContent()))));
+                                    countText(JsonUtils.resolveToolCallArgsJson(use))));
             return new BlockCounts(text, 0, TOOL_USE_OVERHEAD);
         }
         if (block instanceof ToolResultBlock result) {
