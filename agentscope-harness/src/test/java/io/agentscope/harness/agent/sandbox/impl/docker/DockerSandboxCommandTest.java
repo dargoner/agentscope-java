@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.harness.agent.sandbox.ExecResult;
@@ -44,41 +45,66 @@ class DockerSandboxCommandTest {
         String script =
                 "mkdir -p \"$(dirname '/workspace/a b/result.txt')\" && "
                         + "printf '%s' \"nested 'quotes' and $HOME\" > '/workspace/a b/result.txt'";
+        byte[] scriptBytes = script.getBytes(StandardCharsets.UTF_8);
 
-        List<String> command = DockerSandbox.buildExecCommand("container-id", "/workspace");
+        List<String> command =
+                DockerSandbox.buildExecCommand("container-id", "/workspace", scriptBytes.length);
         ByteArrayOutputStream stdin = new ByteArrayOutputStream();
-        DockerSandbox.writeShellProgram(stdin, script);
+        DockerSandbox.writeShellProgram(stdin, scriptBytes);
 
         assertEquals(
-                List.of("docker", "exec", "-i", "-w", "/workspace", "container-id", "sh", "-s"),
-                command);
+                List.of("docker", "exec", "-i", "-w", "/workspace", "container-id"),
+                command.subList(0, 6));
+        assertEquals(11, command.size());
+        assertEquals("sh", command.get(6));
+        assertEquals("-c", command.get(7));
+        assertEquals("sh", command.get(9));
+        assertEquals(Integer.toString(scriptBytes.length), command.get(10));
         assertFalse(command.contains(script));
-        assertEquals(script, stdin.toString(StandardCharsets.UTF_8));
+        assertEquals(scriptBytes.length, stdin.size());
     }
 
     @Test
     void execHostArgumentsStayBoundedForLargeShellPrograms() throws Exception {
         String script = "printf 'x%.0s' $(seq 1 100000)\n#" + "x".repeat(100_000);
+        byte[] scriptBytes = script.getBytes(StandardCharsets.UTF_8);
 
-        List<String> command = DockerSandbox.buildExecCommand("container-id", "/workspace");
+        List<String> command =
+                DockerSandbox.buildExecCommand("container-id", "/workspace", scriptBytes.length);
         ByteArrayOutputStream stdin = new ByteArrayOutputStream();
-        DockerSandbox.writeShellProgram(stdin, script);
+        DockerSandbox.writeShellProgram(stdin, scriptBytes);
 
-        assertEquals(8, command.size());
-        assertFalse(command.stream().anyMatch(argument -> argument.length() > 100));
-        assertEquals(script.getBytes(StandardCharsets.UTF_8).length, stdin.size());
+        assertEquals(11, command.size());
+        int maxArgumentLength =
+                command.stream().mapToInt(String::length).max().orElse(Integer.MAX_VALUE);
+        assertTrue(maxArgumentLength < scriptBytes.length);
+        assertEquals(scriptBytes.length, stdin.size());
+    }
+
+    @Test
+    void execWrapperBuffersScriptBeforeExecution() {
+        List<String> command = DockerSandbox.buildExecCommand("container-id", "/workspace", 0);
+        String wrapper = command.get(8);
+
+        assertTrue(wrapper.contains("cat > $tmp"));
+        assertTrue(wrapper.contains("wc -c"));
+        assertTrue(
+                wrapper.indexOf("cat > $tmp") < wrapper.indexOf("sh $tmp"),
+                "wrapper must buffer the script before executing it");
     }
 
     @Test
     void execProcessDestroysTheHostProcessOnTimeout() throws Exception {
         Process process = startWaitingProcess();
+        String script = "trap '' TERM; while :; do :; done";
 
         assertThrows(
                 SandboxException.ExecTimeoutException.class,
                 () ->
                         DockerSandbox.executeProcess(
                                 process,
-                                "trap '' TERM; while :; do :; done",
+                                script.getBytes(StandardCharsets.UTF_8),
+                                script,
                                 0,
                                 "docker-exec-timeout-test"));
 
@@ -88,6 +114,7 @@ class DockerSandboxCommandTest {
     @Test
     void execProcessDestroysTheHostProcessWhenInterrupted() throws Exception {
         Process process = startWaitingProcess();
+        String script = "trap '' TERM; while :; do :; done";
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread worker =
                 new Thread(
@@ -95,7 +122,8 @@ class DockerSandboxCommandTest {
                             try {
                                 DockerSandbox.executeProcess(
                                         process,
-                                        "trap '' TERM; while :; do :; done",
+                                        script.getBytes(StandardCharsets.UTF_8),
+                                        script,
                                         30,
                                         "docker-exec-interrupt-test");
                             } catch (Throwable throwable) {
@@ -118,11 +146,17 @@ class DockerSandboxCommandTest {
         Process delegate = startWaitingProcess();
         Process process = new FailingStdinProcess(delegate);
 
+        // The stdin write runs on a drainer thread, so a write failure is logged and the host
+        // process is still bounded by the exec timeout and destroyed by terminateProcess.
         assertThrows(
-                IOException.class,
+                SandboxException.ExecTimeoutException.class,
                 () ->
                         DockerSandbox.executeProcess(
-                                process, "echo unreachable", 30, "docker-exec-failure-test"));
+                                process,
+                                "echo unreachable".getBytes(StandardCharsets.UTF_8),
+                                "echo unreachable",
+                                0,
+                                "docker-exec-failure-test"));
 
         assertFalse(delegate.isAlive());
     }
@@ -131,10 +165,9 @@ class DockerSandboxCommandTest {
     @EnabledIfEnvironmentVariable(named = "AGENTSCOPE_DOCKER_INTEGRATION", matches = "true")
     void realDockerExecPreservesComplexAndLargeShellPrograms() throws Exception {
         DockerSandboxClient client = new DockerSandboxClient();
-        DockerSandboxClientOptions options = new DockerSandboxClientOptions().image("ubuntu:24.04");
-        WorkspaceSpec workspaceSpec = new WorkspaceSpec();
-        workspaceSpec.setRoot("/workspace");
-        try (Sandbox sandbox = client.create(workspaceSpec, null, options)) {
+        DockerSandboxClientOptions options =
+                new DockerSandboxClientOptions().image("ubuntu:24.04").workspaceRoot("/workspace");
+        try (Sandbox sandbox = client.create(new WorkspaceSpec(), null, options)) {
             sandbox.start();
 
             String complex =
