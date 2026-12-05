@@ -85,7 +85,7 @@ class SandboxRetentionTest {
     void retainFlowsThroughFreshAcquireAndPersistBeforeUnlock() throws Exception {
         when(client.supportsRetention()).thenReturn(true);
         when(store.load(any())).thenReturn(Optional.empty());
-        when(client.create(any(), any(), any())).thenReturn(sandbox);
+        when(client.create(any(), any(), any(), any())).thenReturn(sandbox);
         SandboxState state = mock(SandboxState.class);
         when(sandbox.getState()).thenReturn(state);
         when(client.serializeState(state)).thenReturn("saved");
@@ -112,7 +112,7 @@ class SandboxRetentionTest {
         when(store.load(any())).thenReturn(Optional.of("saved"));
         SandboxState state = mock(SandboxState.class);
         when(client.deserializeState("saved", null)).thenReturn(state);
-        when(client.resume(state)).thenReturn(sandbox);
+        when(client.resume(eq(state), any(SandboxWorkspaceKey.class))).thenReturn(sandbox);
         SandboxAcquireResult result =
                 manager.acquire(context(SandboxReleasePolicy.RETAIN), runtime());
         manager.release(result);
@@ -130,7 +130,7 @@ class SandboxRetentionTest {
         assertThrows(
                 SandboxException.SandboxConfigurationException.class,
                 () -> manager.acquire(context(SandboxReleasePolicy.RETAIN), runtime()));
-        verify(client, never()).create(any(), any(), any());
+        verify(client, never()).create(any(), any(), any(), any());
         verify(store, never()).load(any());
         verify(store, never()).save(any(), any());
     }
@@ -143,7 +143,7 @@ class SandboxRetentionTest {
                 () ->
                         manager.acquire(
                                 context(SandboxReleasePolicy.RETAIN), RuntimeContext.empty()));
-        verify(client, never()).create(any(), any(), any());
+        verify(client, never()).create(any(), any(), any(), any());
         verify(store, never()).load(any());
         verify(store, never()).save(any(), any());
     }
@@ -213,7 +213,7 @@ class SandboxRetentionTest {
         }
         when(client.supportsRetention()).thenReturn(true);
         when(store.load(any())).thenReturn(Optional.empty());
-        when(client.create(any(), any(), any())).thenReturn(sandbox);
+        when(client.create(any(), any(), any(), any())).thenReturn(sandbox);
         SandboxState state = mock(SandboxState.class);
         when(sandbox.getState()).thenReturn(state);
         when(client.serializeState(state)).thenReturn("saved");
@@ -243,14 +243,14 @@ class SandboxRetentionTest {
         assertThrows(
                 IOException.class,
                 () -> guarded.acquire(context(SandboxReleasePolicy.RETAIN), runtime()));
-        verify(client, never()).create(any(), any(), any());
+        verify(client, never()).create(any(), any(), any(), any());
         verify(lease).close();
     }
 
     @Test
     void defaultPolicyStillCreatesSandboxWhenStateStoreIsUnavailable() throws Exception {
         when(store.load(any())).thenThrow(new IOException("store unavailable"));
-        when(client.create(any(), any(), any())).thenReturn(sandbox);
+        when(client.create(any(), any(), any(), any())).thenReturn(sandbox);
         SandboxLease lease = mock(SandboxLease.class);
         SandboxManager guarded = new SandboxManager(client, store, "agent", key -> lease);
         SandboxAcquireResult result =
@@ -328,7 +328,7 @@ class SandboxRetentionTest {
     @Test
     void defaultPolicyStillReleasesFailedStartAndClosesLease() throws Exception {
         when(store.load(any())).thenReturn(Optional.empty());
-        when(client.create(any(), any(), any())).thenReturn(sandbox);
+        when(client.create(any(), any(), any(), any())).thenReturn(sandbox);
         IOException failure = new IOException("start failed");
         doThrow(failure).when(sandbox).start();
         SandboxLease lease = mock(SandboxLease.class);
