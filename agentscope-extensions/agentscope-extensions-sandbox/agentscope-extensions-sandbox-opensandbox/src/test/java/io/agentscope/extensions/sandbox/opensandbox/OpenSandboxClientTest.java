@@ -51,6 +51,29 @@ class OpenSandboxClientTest {
     }
 
     @Test
+    void supportsRetentionForReusingLiveSandboxes() {
+        assertTrue(new OpenSandboxClient().supportsRetention());
+    }
+
+    @Test
+    void renewalExtendSecondsFromDefaultsAndExplicitCallReachTheSdk() throws Exception {
+        OpenSandboxClientOptions defaults = new OpenSandboxClientOptions();
+        defaults.setRenewalExtendSeconds(600);
+        RecordingSdk sdk = new RecordingSdk();
+        OpenSandboxClient client = new OpenSandboxClient(defaults, null, sdk);
+
+        OpenSandbox fromDefaults = (OpenSandbox) client.create(workspace("/workspace"), null, null);
+        fromDefaults.start();
+        assertEquals(600, sdk.lastOptions.getRenewalExtendSeconds());
+
+        OpenSandboxClientOptions call = new OpenSandboxClientOptions();
+        call.setRenewalExtendSeconds(0);
+        OpenSandbox explicitZero = (OpenSandbox) client.create(workspace("/workspace"), null, call);
+        explicitZero.start();
+        assertEquals(0, sdk.lastOptions.getRenewalExtendSeconds());
+    }
+
+    @Test
     void resumeRejectsAnotherProviderState() {
         OpenSandboxClient client = new OpenSandboxClient();
 
@@ -139,6 +162,7 @@ class OpenSandboxClientTest {
 
         @Override
         public Handle create(OpenSandboxState state, OpenSandboxClientOptions options) {
+            lastOptions = options;
             return new Handle() {
                 @Override
                 public String id() {
@@ -158,6 +182,9 @@ class OpenSandboxClientTest {
 
                 @Override
                 public void write(String absolutePath, byte[] content) {}
+
+                @Override
+                public void renew(Duration timeout) {}
 
                 @Override
                 public void close() {}

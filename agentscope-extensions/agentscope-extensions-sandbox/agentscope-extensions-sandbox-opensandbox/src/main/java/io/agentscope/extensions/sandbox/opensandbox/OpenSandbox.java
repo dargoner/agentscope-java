@@ -24,6 +24,7 @@ import io.agentscope.harness.agent.sandbox.SandboxFileTransfer;
 import io.agentscope.harness.agent.sandbox.WorkspaceMountSupport;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -101,6 +102,10 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
             try {
                 sdk.kill(state.getSandboxId(), options);
                 terminated = true;
+                // A successful kill invalidates the id so a later start() creates instead of
+                // reconnecting to a terminating instance.
+                state.setSandboxId(null);
+                state.setWorkspaceRootReady(false);
             } catch (Exception e) {
                 if (failure == null) {
                     failure = e;
@@ -211,8 +216,9 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
             assign(sdk.create(state, options));
             return;
         }
+        OpenSandboxSdk.Handle connected;
         try {
-            assign(sdk.connect(state.getSandboxId(), options));
+            connected = sdk.connect(state.getSandboxId(), options);
         } catch (Exception error) {
             if (!sdk.isNotFound(error)) {
                 throw error;
@@ -222,7 +228,23 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
                 state.setWorkspaceProjectionHash(null);
             }
             assign(sdk.create(state, options));
+            return;
         }
+        try {
+            // A retained sandbox is reused across calls, so give it a fresh full window on
+            // every acquisition; create() already applies the timeout.
+            if (state.isSandboxOwned()) {
+                connected.renew(Duration.ofSeconds(state.getSandboxTimeoutSeconds()));
+            }
+        } catch (Exception error) {
+            try {
+                connected.close();
+            } catch (Exception closeError) {
+                error.addSuppressed(closeError);
+            }
+            throw error;
+        }
+        assign(connected);
     }
 
     private void assign(OpenSandboxSdk.Handle created) {

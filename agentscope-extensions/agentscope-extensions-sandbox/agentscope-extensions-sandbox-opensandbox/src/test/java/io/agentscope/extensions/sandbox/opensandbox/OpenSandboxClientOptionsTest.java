@@ -17,7 +17,9 @@ package io.agentscope.extensions.sandbox.opensandbox;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
@@ -68,6 +70,7 @@ class OpenSandboxClientOptionsTest {
         assertEquals(600, options.getSandboxTimeoutSeconds());
         assertEquals(30, options.getReadyTimeoutSeconds());
         assertEquals(30, options.getRequestTimeoutSeconds());
+        assertEquals(0, options.getRenewalExtendSeconds());
     }
 
     @Test
@@ -82,7 +85,53 @@ class OpenSandboxClientOptionsTest {
     }
 
     @Test
+    void renewalExtendSecondsAcceptsOnlyZeroOrServerBounds() {
+        OpenSandboxClientOptions options = new OpenSandboxClientOptions();
+
+        options.setRenewalExtendSeconds(0);
+        assertEquals(0, options.getRenewalExtendSeconds());
+        options.setRenewalExtendSeconds(300);
+        assertEquals(300, options.getRenewalExtendSeconds());
+        options.setRenewalExtendSeconds(86400);
+        assertEquals(86400, options.getRenewalExtendSeconds());
+
+        assertThrows(IllegalArgumentException.class, () -> options.setRenewalExtendSeconds(1));
+        assertThrows(IllegalArgumentException.class, () -> options.setRenewalExtendSeconds(299));
+        assertThrows(IllegalArgumentException.class, () -> options.setRenewalExtendSeconds(86401));
+        assertThrows(IllegalArgumentException.class, () -> options.setRenewalExtendSeconds(-1));
+    }
+
+    @Test
     void createClientReturnsOpenSandboxClient() {
         assertInstanceOf(OpenSandboxClient.class, new OpenSandboxClientOptions().createClient());
+    }
+
+    @Test
+    void copyIsIndependentAndPreservesAllValues() {
+        OpenSandboxClientOptions source = new OpenSandboxClientOptions();
+        source.setEndpoint(" https://sandbox.example.com:8443 ");
+        source.setApiKey("secret");
+        source.setImage("ubuntu:24.04");
+        source.setEntrypoint(List.of("sleep", "infinity"));
+        source.setResourceLimits(Map.of("cpu", "2", "memory", "4Gi"));
+        source.setSandboxTimeoutSeconds(901);
+        source.setReadyTimeoutSeconds(41);
+        source.setRequestTimeoutSeconds(42);
+        source.setRenewalExtendSeconds(600);
+        source.setUseServerProxy(true);
+
+        OpenSandboxClientOptions copy = OpenSandboxClientOptions.copyOf(source);
+
+        assertNotSame(source, copy);
+        assertEquals("https://sandbox.example.com:8443", copy.getEndpoint());
+        assertEquals("secret", copy.getApiKey());
+        assertEquals("ubuntu:24.04", copy.getImage());
+        assertEquals(List.of("sleep", "infinity"), copy.getEntrypoint());
+        assertEquals(Map.of("cpu", "2", "memory", "4Gi"), copy.getResourceLimits());
+        assertEquals(901, copy.getSandboxTimeoutSeconds());
+        assertEquals(41, copy.getReadyTimeoutSeconds());
+        assertEquals(42, copy.getRequestTimeoutSeconds());
+        assertEquals(600, copy.getRenewalExtendSeconds());
+        assertTrue(copy.isUseServerProxy());
     }
 }

@@ -101,5 +101,8 @@ interface OpenSandboxSdk {
         InputStream read(String absolutePath) throws Exception;
 
         void write(String absolutePath, byte[] content) throws Exception;
+
+        /** Moves the sandbox expiration to at least {@code timeout} from now. */
+        void renew(Duration timeout) throws Exception;
     }
 }

@@ -15,6 +15,7 @@
  */
 package io.agentscope.extensions.sandbox.opensandbox;
 
+import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.RenewalPolicy;
 import io.agentscope.harness.agent.sandbox.SandboxClient;
 import io.agentscope.harness.agent.sandbox.SandboxClientOptions;
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
     private int sandboxTimeoutSeconds = 600;
     private int readyTimeoutSeconds = 30;
     private int requestTimeoutSeconds = 30;
+    private int renewalExtendSeconds;
     private boolean useServerProxy;
 
     @Override
@@ -168,6 +170,34 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
         this.requestTimeoutSeconds = seconds;
     }
 
+    public int getRenewalExtendSeconds() {
+        return renewalExtendSeconds;
+    }
+
+    /**
+     * Opts into server-side renew-on-access by declaring {@code
+     * lifecycle.renewalPolicy.extendSeconds} when the sandbox is created. {@code 0} (the default)
+     * leaves the lifecycle policy unset, so the server decides.
+     *
+     * <p>This only controls the server-side policy. Reusing an owned sandbox still refreshes its
+     * provider timeout via an explicit renew on every acquire. The policy is honored only when the
+     * server has renew-on-access enabled and traffic reaches it through the ingress gateway;
+     * file-system-backed or direct-connection backends reject or ignore it, so the value should be
+     * enabled per deployment.
+     */
+    public void setRenewalExtendSeconds(int seconds) {
+        if (seconds != 0
+                && (seconds < RenewalPolicy.MIN_EXTEND_SECONDS
+                        || seconds > RenewalPolicy.MAX_EXTEND_SECONDS)) {
+            throw new IllegalArgumentException(
+                    "renewalExtendSeconds must be 0 or between "
+                            + RenewalPolicy.MIN_EXTEND_SECONDS
+                            + " and "
+                            + RenewalPolicy.MAX_EXTEND_SECONDS);
+        }
+        this.renewalExtendSeconds = seconds;
+    }
+
     public boolean isUseServerProxy() {
         return useServerProxy;
     }
@@ -188,6 +218,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
         copy.setSandboxTimeoutSeconds(source.getSandboxTimeoutSeconds());
         copy.setReadyTimeoutSeconds(source.getReadyTimeoutSeconds());
         copy.setRequestTimeoutSeconds(source.getRequestTimeoutSeconds());
+        copy.setRenewalExtendSeconds(source.getRenewalExtendSeconds());
         copy.setUseServerProxy(source.isUseServerProxy());
         return copy;
     }

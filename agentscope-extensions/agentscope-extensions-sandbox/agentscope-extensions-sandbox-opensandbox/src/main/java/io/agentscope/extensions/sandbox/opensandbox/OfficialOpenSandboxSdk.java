@@ -25,8 +25,10 @@ import com.alibaba.opensandbox.sandbox.domain.models.execd.executions.RunCommand
 import com.alibaba.opensandbox.sandbox.domain.models.execd.filesystem.WriteEntry;
 import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.PagedSandboxInfos;
 import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.PagedSnapshotInfos;
+import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.RenewalPolicy;
 import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.SandboxFilter;
 import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.SandboxInfo;
+import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.SandboxLifecycle;
 import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.SnapshotFilter;
 import com.alibaba.opensandbox.sandbox.domain.models.sandboxes.SnapshotState;
 import io.agentscope.harness.agent.sandbox.ExecResult;
@@ -71,6 +73,15 @@ final class OfficialOpenSandboxSdk implements OpenSandboxSdk {
         }
         if (!state.getMetadata().isEmpty()) {
             builder.metadata(state.getMetadata());
+        }
+        if (options.getRenewalExtendSeconds() > 0) {
+            builder.lifecycle(
+                    SandboxLifecycle.builder()
+                            .renewalPolicy(
+                                    RenewalPolicy.builder()
+                                            .extendSeconds(options.getRenewalExtendSeconds())
+                                            .build())
+                            .build());
         }
         Sandbox sandbox = builder.build();
         return new HandleImpl(sandbox);
@@ -292,6 +303,11 @@ final class OfficialOpenSandboxSdk implements OpenSandboxSdk {
         public void write(String absolutePath, byte[] content) {
             sandbox.files()
                     .writeFile(WriteEntry.builder().path(absolutePath).data(content).build());
+        }
+
+        @Override
+        public void renew(Duration timeout) {
+            sandbox.renew(timeout);
         }
 
         @Override
