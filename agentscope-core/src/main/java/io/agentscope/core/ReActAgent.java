@@ -1752,30 +1752,6 @@ public class ReActAgent extends AgentBase implements AutoCloseable {
     }
 
     /**
-     * Stream fine-grained {@link AgentEvent}s with structured output driven by a target class,
-     * using the agent's default runtime context.
-     *
-     * @param msgs input messages
-     * @param structuredOutputClass class defining the expected structure
-     * @return event stream covering the full agent invocation lifecycle
-     */
-    public Flux<AgentEvent> streamEvents(List<Msg> msgs, Class<?> structuredOutputClass) {
-        return streamEvents(msgs, structuredOutputClass, (RuntimeContext) null);
-    }
-
-    /**
-     * Stream fine-grained {@link AgentEvent}s with structured output driven by a JSON schema,
-     * using the agent's default runtime context.
-     *
-     * @param msgs input messages
-     * @param outputSchema JSON schema defining the expected structure
-     * @return event stream covering the full agent invocation lifecycle
-     */
-    public Flux<AgentEvent> streamEvents(List<Msg> msgs, JsonNode outputSchema) {
-        return streamEvents(msgs, outputSchema, (RuntimeContext) null);
-    }
-
-    /**
      * Stream fine-grained {@link AgentEvent}s for a single input message.
      *
      * @param msg input message

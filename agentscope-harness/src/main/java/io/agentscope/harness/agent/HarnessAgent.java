@@ -1171,9 +1171,9 @@ public class HarnessAgent implements Agent, AutoCloseable {
      * caller-supplied {@link RuntimeContext}. Mirrors {@code ReActAgent#streamEvents(List, Class,
      * RuntimeContext)} with the same sandbox-lifecycle acquire/release semantics.
      *
-     * <p>Unlike {@code ReActAgent}, this class deliberately offers no context-less structured
-     * overload: its context-less plain {@code streamEvents} entries are
-     * {@code @Deprecated(since = "2.2.0")} in favor of an explicit {@link RuntimeContext}.
+     * <p>No context-less structured overload is offered; the context-less plain {@code
+     * streamEvents} entries are {@code @Deprecated(since = "2.2.0")} in favor of an explicit
+     * {@link RuntimeContext}.
      *
      * @param msgs input messages
      * @param structuredModel class defining the expected structure
@@ -1193,9 +1193,9 @@ public class HarnessAgent implements Agent, AutoCloseable {
      * caller-supplied {@link RuntimeContext}. Mirrors {@code ReActAgent#streamEvents(List, JsonNode,
      * RuntimeContext)} with the same sandbox-lifecycle acquire/release semantics.
      *
-     * <p>Unlike {@code ReActAgent}, this class deliberately offers no context-less structured
-     * overload: its context-less plain {@code streamEvents} entries are
-     * {@code @Deprecated(since = "2.2.0")} in favor of an explicit {@link RuntimeContext}.
+     * <p>No context-less structured overload is offered; the context-less plain {@code
+     * streamEvents} entries are {@code @Deprecated(since = "2.2.0")} in favor of an explicit
+     * {@link RuntimeContext}.
      *
      * @param msgs input messages
      * @param schema JSON schema defining the expected structure
