@@ -95,7 +95,7 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
     private final Model model;
     private final CompactionConfig config;
     private final LearnedContextWindows learnedWindows;
-    private final boolean memoryHooksEnabled;
+    private final boolean memoryEnabled;
     private final String flushPrompt;
 
     public CompactionMiddleware(
@@ -113,17 +113,17 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
 
     /**
      * Creates a compaction middleware that flushes long-term memory from the summarized prefix
-     * before compacting, unless memory hooks are disabled for the agent.
+     * before compacting, unless long-term memory is disabled for the agent.
      *
-     * @param memoryHooksEnabled whether long-term memory hooks are active; {@code false} skips the
+     * @param memoryEnabled whether long-term memory is active; {@code false} skips the
      *     compaction-time memory flush so no memory is written and no extra model call is spent
      */
     public CompactionMiddleware(
             WorkspaceManager workspaceManager,
             Model model,
             CompactionConfig config,
-            boolean memoryHooksEnabled) {
-        this(workspaceManager, model, config, null, memoryHooksEnabled);
+            boolean memoryEnabled) {
+        this(workspaceManager, model, config, null, memoryEnabled);
     }
 
     /** Allows Harness to gate memory extraction independently of conversation compaction. */
@@ -132,8 +132,8 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
             Model model,
             CompactionConfig config,
             LearnedContextWindows learnedWindows,
-            boolean memoryHooksEnabled) {
-        this(workspaceManager, model, config, learnedWindows, memoryHooksEnabled, null);
+            boolean memoryEnabled) {
+        this(workspaceManager, model, config, learnedWindows, memoryEnabled, null);
     }
 
     /**
@@ -145,13 +145,13 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
             Model model,
             CompactionConfig config,
             LearnedContextWindows learnedWindows,
-            boolean memoryHooksEnabled,
+            boolean memoryEnabled,
             String flushPrompt) {
         this.workspaceManager = workspaceManager;
         this.model = model;
         this.config = config;
         this.learnedWindows = learnedWindows;
-        this.memoryHooksEnabled = memoryHooksEnabled;
+        this.memoryEnabled = memoryEnabled;
         this.flushPrompt = flushPrompt;
     }
 
@@ -287,7 +287,7 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
                                                                     config.isFlushBeforeCompact())
                                                             .build(),
                                                     learnedWindows,
-                                                    memoryHooksEnabled,
+                                                    memoryEnabled,
                                                     flushPrompt);
                                     return forced.prepareCandidate(
                                                     agent,
@@ -497,7 +497,7 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
                     if (!nonPrunable.isEmpty()) {
                         effective = effective.withPruneExclusions(nonPrunable);
                     }
-                    if (!memoryHooksEnabled) {
+                    if (!memoryEnabled) {
                         effective = effective.withoutMemoryFlush();
                     }
                     // Dedicated compaction model when configured; otherwise the executing
@@ -513,7 +513,7 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
                     ConversationCompactor compactor =
                             new ConversationCompactor(
                                     compactModel,
-                                    memoryHooksEnabled
+                                    memoryEnabled
                                             ? new MemoryFlushManager(
                                                     workspaceManager, compactModel, flushPrompt)
                                             : null,
