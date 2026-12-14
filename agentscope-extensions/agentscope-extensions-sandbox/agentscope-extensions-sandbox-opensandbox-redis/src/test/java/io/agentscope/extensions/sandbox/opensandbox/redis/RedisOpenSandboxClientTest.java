@@ -533,7 +533,7 @@ class RedisOpenSandboxClientTest {
         OpenSandboxState requested = new OpenSandboxState();
         requested.setWorkspaceSpec(spec);
 
-        client.resume(requested, workspaceKey("user-1"));
+        client.resumeWithWorkspaceKey(requested, workspaceKey("user-1"));
 
         verify(delegate).describe("sandbox-1");
         verify(delegate).resume(any(OpenSandboxState.class));

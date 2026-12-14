@@ -155,7 +155,15 @@ public final class RedisOpenSandboxClient
     }
 
     @Override
-    public Sandbox resume(SandboxState state, SandboxWorkspaceKey workspaceKey) {
+    public Sandbox resumeWithWorkspaceKey(
+            SandboxState state,
+            SandboxWorkspaceKey workspaceKey,
+            OpenSandboxClientOptions options) {
+        return resumeWithWorkspaceKey(state, workspaceKey);
+    }
+
+    @Override
+    public Sandbox resumeWithWorkspaceKey(SandboxState state, SandboxWorkspaceKey workspaceKey) {
         if (!(state instanceof OpenSandboxState openSandboxState)) {
             throw new SandboxException.SandboxConfigurationException(
                     "Redis OpenSandbox requires OpenSandboxState on resume");

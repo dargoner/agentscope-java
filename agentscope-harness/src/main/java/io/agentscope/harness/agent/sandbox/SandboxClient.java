@@ -50,6 +50,10 @@ public interface SandboxClient<O extends SandboxClientOptions> {
 
     /**
      * Resumes a sandbox from previously serialized {@link SandboxState}.
+     *
+     * @throws SandboxException.SandboxNotAllocatedException when owned state definitively has no
+     *     backing allocation; the manager may create a fresh sandbox with current configuration
+     *     and the saved snapshot id. Lookup and connection failures must not use this exception.
      */
     Sandbox resume(SandboxState state);
 
@@ -58,8 +62,38 @@ public interface SandboxClient<O extends SandboxClientOptions> {
      *
      * <p>The default implementation preserves compatibility with existing clients.
      */
-    default Sandbox resume(SandboxState state, SandboxWorkspaceKey workspaceKey) {
+    default Sandbox resumeWithWorkspaceKey(SandboxState state, SandboxWorkspaceKey workspaceKey) {
         return resume(state);
+    }
+
+    /**
+     * Resumes a sandbox with the current call's runtime options.
+     *
+     * <p>Backends that apply these options must keep the resource identity from {@code state}.
+     * The default implementation delegates to {@link #resume(SandboxState)} so existing
+     * implementations keep their resume behavior.
+     * Framework-managed restores without call options keep using the single-argument method.
+     *
+     * @param state the persisted sandbox state
+     * @param options current call options, or null to use client defaults
+     * @return the resumed sandbox
+     * @throws SandboxException.SandboxNotAllocatedException when owned state definitively has no
+     *     backing allocation, as specified by {@link #resume(SandboxState)}
+     */
+    default Sandbox resume(SandboxState state, O options) {
+        return resume(state);
+    }
+
+    /**
+     * Resumes a sandbox with both the resolved harness workspace identity and the current
+     * call's runtime options. Implementations that require a workspace identity override
+     * this; otherwise call options take precedence when present.
+     */
+    default Sandbox resumeWithWorkspaceKey(
+            SandboxState state, SandboxWorkspaceKey workspaceKey, O options) {
+        return options == null
+                ? resumeWithWorkspaceKey(state, workspaceKey)
+                : resume(state, options);
     }
 
     void delete(Sandbox sandbox);

@@ -29,7 +29,9 @@ import org.slf4j.LoggerFactory;
  * SandboxContext#getExternalSandboxState()} &gt; persisted {@link SandboxState} &gt; {@link
  * SandboxClient#create}. Under DELETE, a failed resume falls back to fresh creation while keeping
  * the persisted snapshot id so the workspace restores from the previous archive. RETAIN propagates
- * state-load and resume failures rather than replacing a potentially live instance.
+ * state-load and resume failures rather than replacing a potentially live instance. A backend
+ * may explicitly report that an owned state has no allocation via {@link
+ * SandboxException.SandboxNotAllocatedException}; fresh creation then keeps the saved snapshot id.
  *
  * <p>When a {@link SandboxExecutionGuard} is configured, the manager acquires an execution
  * {@link SandboxLease} before sandbox resume/create for isolation keys that are present. The
@@ -161,6 +163,9 @@ public class SandboxManager {
         }
 
         try {
+            @SuppressWarnings("unchecked")
+            SandboxClient<SandboxClientOptions> typedClient =
+                    (SandboxClient<SandboxClientOptions>) client;
             String persistedSnapshotId = null;
             if (scopeKey.isPresent()) {
                 try {
@@ -179,8 +184,23 @@ public class SandboxManager {
                         if (state.getSnapshot() != null) {
                             persistedSnapshotId = state.getSnapshot().getId();
                         }
-                        Sandbox sandbox = client.resume(state, workspaceKey.orElseThrow());
-                        return SandboxAcquireResult.selfManaged(sandbox, lease, releasePolicy);
+                        try {
+                            SandboxClientOptions options = sandboxContext.getClientOptions();
+                            Sandbox sandbox =
+                                    workspaceKey.isPresent()
+                                            ? typedClient.resumeWithWorkspaceKey(
+                                                    state, workspaceKey.get(), options)
+                                            : (options == null
+                                                    ? client.resume(state)
+                                                    : typedClient.resume(state, options));
+                            return SandboxAcquireResult.selfManaged(sandbox, lease, releasePolicy);
+                        } catch (SandboxException.SandboxNotAllocatedException e) {
+                            // No existing allocation can be replaced. Reuse the normal create
+                            // path with current options and carry over the saved snapshot id.
+                            log.debug(
+                                    "[sandbox] Persisted state has no allocation: {}",
+                                    e.getMessage());
+                        }
                     }
                 } catch (Exception e) {
                     if (releasePolicy == SandboxReleasePolicy.RETAIN) {
@@ -203,9 +223,6 @@ public class SandboxManager {
                             ? sandboxContext.getWorkspaceSpec().copy()
                             : new WorkspaceSpec();
 
-            @SuppressWarnings("unchecked")
-            SandboxClient<SandboxClientOptions> typedClient =
-                    (SandboxClient<SandboxClientOptions>) client;
             Sandbox sandbox;
             if (workspaceKey.isPresent()) {
                 sandbox =
