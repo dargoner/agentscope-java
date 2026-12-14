@@ -1037,6 +1037,62 @@ class AgentScopeAdapterTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void structuredSchemaIsResolvedBeforeAgentConstruction(boolean harness) {
+        var model = new StructuredModel(true);
+        var phases = new CopyOnWriteArrayList<String>();
+        var thread = new ThreadKey(key, "main");
+        AgentScopeAdapter adapter;
+        if (harness) {
+            adapter =
+                    AgentScopeAdapter.forHarness(
+                                    binding -> {
+                                        phases.add("factory");
+                                        return HarnessAgent.builder()
+                                                .name("fixture")
+                                                .workspace(directory)
+                                                .model(model)
+                                                .abstractFilesystem(
+                                                        new RemoteFilesystem(
+                                                                binding.workspace(),
+                                                                List.of("workspace")));
+                                    },
+                                    List.of())
+                            .withStructuredOutput(
+                                    (resolvedThread, turn) -> {
+                                        assertEquals(thread, resolvedThread);
+                                        phases.add("schema");
+                                        return Optional.of(ANSWER_SCHEMA);
+                                    });
+        } else {
+            adapter =
+                    AgentScopeAdapter.forReAct(
+                                    binding -> {
+                                        phases.add("factory");
+                                        return ReActAgent.builder().name("fixture").model(model);
+                                    },
+                                    List.of())
+                            .withStructuredOutput(
+                                    (resolvedThread, turn) -> {
+                                        assertEquals(thread, resolvedThread);
+                                        phases.add("schema");
+                                        return Optional.of(ANSWER_SCHEMA);
+                                    });
+        }
+
+        try (var storage = LocalBackend.open(directory.resolve("schema-before-factory"));
+                var runtime = runtime(storage, adapter, null)) {
+            var turn = runtime.createSession(key, "agent").submit("one", "hello");
+            runtime.tick(thread);
+
+            assertNull(runtime.lastFailure(thread));
+            assertEquals(TurnStatus.SUCCEEDED, turn.status().status());
+            assertEquals(List.of("schema", "factory"), phases);
+            assertEquals(42, turn.status().output().at("/structuredOutput/answer").intValue());
+        }
+    }
+
     @Test
     void structuredOutputUsesSyntheticToolWhenModelNeedsIt() {
         var model = new StructuredModel(false);
