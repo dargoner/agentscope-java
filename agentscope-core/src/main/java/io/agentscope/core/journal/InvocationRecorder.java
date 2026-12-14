@@ -1244,7 +1244,7 @@ public final class InvocationRecorder {
                         payload.put("model", input.model().getModelName());
                         payload.put("messages", redactedForLog(input.messages()));
                         payload.put("tools", input.tools());
-                        payload.put("options", input.options());
+                        payload.put("options", log.journalOptions(input.options()));
                         append("request/prepared", payload);
                         append(
                                 "model/dispatch",
