@@ -106,6 +106,30 @@ public final class AgentScopeAdapter implements HarnessAdapter {
     public record Binding(
             ThreadSpec definition, RuntimeContext context, DurableWorkspaceStore workspace) {}
 
+    /** Build duration and outcome for one invocation-scoped Harness agent. */
+    public record BuildObservation(Binding binding, Duration duration, Throwable failure) {
+        public BuildObservation {
+            Objects.requireNonNull(binding, "binding");
+            Objects.requireNonNull(duration, "duration");
+            if (duration.isNegative()) {
+                throw new IllegalArgumentException("duration must not be negative");
+            }
+        }
+
+        public boolean succeeded() {
+            return failure == null;
+        }
+    }
+
+    /**
+     * Observes a Harness builder invocation. Implementations can be called concurrently and
+     * should return promptly.
+     */
+    @FunctionalInterface
+    public interface BuildObserver {
+        void onBuild(BuildObservation observation);
+    }
+
     private record InvocationBinding(Binding binding, ThreadJournalStore journalStore) {}
 
     private record ModelBudget(HarnessContext owner) implements ModelCallPolicy {
@@ -448,8 +472,24 @@ public final class AgentScopeAdapter implements HarnessAdapter {
 
     public static AgentScopeAdapter forHarness(
             Function<Binding, HarnessAgent.Builder> factory, Collection<ToolBinding> tools) {
+        return forHarness(factory, tools, ignored -> {});
+    }
+
+    /**
+     * Creates an adapter that reports the duration and outcome of each HarnessAgent build. The
+     * duration covers only {@link HarnessAgent.Builder#build()}.
+     *
+     * <p>The observer runs synchronously on the invocation thread after the build succeeds or
+     * fails. If it throws after a successful build, the built agent is closed and the observer
+     * exception propagates. If the build fails, that exception remains primary and an observer
+     * exception is attached as suppressed.
+     */
+    public static AgentScopeAdapter forHarness(
+            Function<Binding, HarnessAgent.Builder> factory,
+            Collection<ToolBinding> tools,
+            BuildObserver observer) {
         var frozen = ToolBinding.catalog(tools);
-        return createHarness(factory, ToolBinding.routes(frozen.values()), frozen);
+        return createHarness(factory, ToolBinding.routes(frozen.values()), frozen, observer);
     }
 
     public static AgentScopeAdapter forReAct(
@@ -511,14 +551,24 @@ public final class AgentScopeAdapter implements HarnessAdapter {
 
     public static AgentScopeAdapter forHarness(
             Function<Binding, HarnessAgent.Builder> factory, Map<String, String> executors) {
-        return createHarness(factory, executors, Map.of());
+        return forHarness(factory, executors, ignored -> {});
+    }
+
+    /** Creates an adapter with a callback for each invocation-scoped HarnessAgent build. */
+    public static AgentScopeAdapter forHarness(
+            Function<Binding, HarnessAgent.Builder> factory,
+            Map<String, String> executors,
+            BuildObserver observer) {
+        return createHarness(factory, executors, Map.of(), observer);
     }
 
     private static AgentScopeAdapter createHarness(
             Function<Binding, HarnessAgent.Builder> factory,
             Map<String, String> executors,
-            Map<String, ToolBinding> bindings) {
+            Map<String, ToolBinding> bindings,
+            BuildObserver observer) {
         Objects.requireNonNull(factory);
+        Objects.requireNonNull(observer);
         return new AgentScopeAdapter(
                 invocation -> {
                     var binding = invocation.binding();
@@ -529,11 +579,28 @@ public final class AgentScopeAdapter implements HarnessAdapter {
                             Objects.requireNonNull(
                                     factory.apply(binding),
                                     "Harness factory returned null builder");
-                    var agent =
+                    var configuredBuilder =
                             builder.journalEnabled(true)
                                     .threadJournalStore(invocation.journalStore())
-                                    .executionHostHandlesAsyncWork()
-                                    .build();
+                                    .executionHostHandlesAsyncWork();
+                    long buildStarted = System.nanoTime();
+                    HarnessAgent agent;
+                    try {
+                        agent = configuredBuilder.build();
+                    } catch (RuntimeException | Error failure) {
+                        reportBuild(observer, binding, buildStarted, failure);
+                        throw failure;
+                    }
+                    try {
+                        reportBuild(observer, binding, buildStarted, null);
+                    } catch (RuntimeException | Error failure) {
+                        try {
+                            agent.close();
+                        } catch (RuntimeException | Error closeFailure) {
+                            failure.addSuppressed(closeFailure);
+                        }
+                        throw failure;
+                    }
                     try {
                         AgentScopeToolExecutor.registerSchemas(
                                 agent.getToolkit(), bindings.values());
@@ -569,6 +636,21 @@ public final class AgentScopeAdapter implements HarnessAdapter {
                 },
                 executors,
                 bindings);
+    }
+
+    private static void reportBuild(
+            BuildObserver observer, Binding binding, long started, Throwable buildFailure) {
+        try {
+            observer.onBuild(
+                    new BuildObservation(
+                            binding, Duration.ofNanos(System.nanoTime() - started), buildFailure));
+        } catch (RuntimeException | Error observerFailure) {
+            if (buildFailure != null) {
+                buildFailure.addSuppressed(observerFailure);
+                return;
+            }
+            throw observerFailure;
+        }
     }
 
     private static void route(Toolkit toolkit, Set<String> names) {

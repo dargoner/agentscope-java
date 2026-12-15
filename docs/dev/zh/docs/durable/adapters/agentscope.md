@@ -96,6 +96,21 @@ var adapter = AgentScopeAdapter.forReAct(
         List.of());
 ```
 
+如果需要观察每次 `HarnessAgent` 构建耗时，可使用带 `BuildObserver` 的重载。观察结果包含当前 `Binding`、构建耗时和构建异常，成功时 `failure()` 为 `null`。回调在执行线程同步运行，不同调用可能并发触发。
+
+```java
+var adapter = AgentScopeAdapter.forHarness(
+        binding -> HarnessAgent.builder()
+                .name("support")
+                .workspace(data.resolve("workspace"))
+                .model(model),
+        List.of(),
+        observation -> metrics.record(
+                observation.binding().context().getUserId(),
+                observation.duration(),
+                observation.failure()));
+```
+
 ## 按 Turn 选择结构化输出
 
 适配器可以为每个 Turn 选择一个经过平台校验的 JSON Schema。选择结果会先写入当前 Turn 的 Durable 原生日志，模型调用和故障恢复都会复用同一份 Schema。选择器返回 `Optional.empty()` 表示本轮使用普通输出。

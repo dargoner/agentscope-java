@@ -96,6 +96,21 @@ var adapter = AgentScopeAdapter.forReAct(
         List.of());
 ```
 
+To observe each `HarnessAgent` build duration, use the overload with a `BuildObserver`. Each observation contains the invocation's `Binding`, build duration and any build exception. `failure()` is `null` on success. The callback runs synchronously on the execution thread and may be invoked concurrently for different invocations.
+
+```java
+var adapter = AgentScopeAdapter.forHarness(
+        binding -> HarnessAgent.builder()
+                .name("support")
+                .workspace(data.resolve("workspace"))
+                .model(model),
+        List.of(),
+        observation -> metrics.record(
+                observation.binding().context().getUserId(),
+                observation.duration(),
+                observation.failure()));
+```
+
 The name `support` and version `v1` identify this agent definition. Keep definitions compatible with their bound Threads. When switching agent types or changing the state format, register a new version for new Threads and keep the original available for existing work.
 
 ## Select structured output per Turn
