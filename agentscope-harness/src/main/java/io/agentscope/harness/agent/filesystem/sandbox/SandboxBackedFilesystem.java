@@ -16,6 +16,7 @@
 package io.agentscope.harness.agent.filesystem.sandbox;
 
 import io.agentscope.core.agent.RuntimeContext;
+import io.agentscope.core.journal.AtomicJournalStorage;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.agentscope.harness.agent.filesystem.model.ExecuteResponse;
 import io.agentscope.harness.agent.filesystem.model.FileDownloadResponse;
@@ -63,26 +64,27 @@ public class SandboxBackedFilesystem extends BaseSandboxFilesystem implements Sa
     private static final Logger log = LoggerFactory.getLogger(SandboxBackedFilesystem.class);
 
     private final String fsId;
-    private final AbstractFilesystem runtimeFilesystem;
+    private final AbstractFilesystem journalBackend;
     private volatile Sandbox sandbox;
 
     public SandboxBackedFilesystem() {
         this(null);
     }
 
-    /** Creates a sandbox proxy whose runtime journal is stored on the host filesystem. */
-    public SandboxBackedFilesystem(AbstractFilesystem runtimeFilesystem) {
-        this.runtimeFilesystem = runtimeFilesystem;
+    /**
+     * @param journalBackend backing filesystem for native Thread journals, or {@code null} when
+     *     not configured; only journal operations delegate to this backend
+     */
+    public SandboxBackedFilesystem(AbstractFilesystem journalBackend) {
         this.fsId = "sandbox-" + UUID.randomUUID().toString().substring(0, 8);
+        this.journalBackend = journalBackend;
     }
 
     @Override
-    public io.agentscope.core.journal.AtomicJournalStorage journalStorage(RuntimeContext context) {
-        if (runtimeFilesystem == null) {
-            throw new UnsupportedOperationException(
-                    "Filesystem does not support durable session storage: " + getClass().getName());
-        }
-        return runtimeFilesystem.journalStorage(context);
+    public AtomicJournalStorage journalStorage(RuntimeContext runtimeContext) {
+        return journalBackend != null
+                ? journalBackend.journalStorage(runtimeContext)
+                : super.journalStorage(runtimeContext);
     }
 
     @Override
