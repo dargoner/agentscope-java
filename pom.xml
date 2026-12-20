@@ -59,7 +59,7 @@
         <maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ssXXX</maven.build.timestamp.format>
         <!-- Alibaba Cloud SDK transitive version-range pins; see dependencyManagement below. -->
         <aliyun-tea.version>1.4.1</aliyun-tea.version>
-        <aliyun-java-sdk-core.version>4.7.8</aliyun-java-sdk-core.version>
+        <aliyun-java-sdk-core.version>4.8.0</aliyun-java-sdk-core.version>
         <!-- Kotlin runtime alignment for openai-java 5.x; see dependencyManagement below. -->
         <kotlin-stdlib.version>2.4.21</kotlin-stdlib.version>
 
