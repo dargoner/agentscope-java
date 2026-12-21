@@ -43,6 +43,19 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
     private int renewalExtendSeconds;
     private boolean useServerProxy;
 
+    private boolean endpointSet;
+    private boolean apiKeySet;
+    private boolean imageSet;
+    private boolean entrypointSet;
+    private boolean resourceLimitsSet;
+    private boolean restoreSnapshotIdSet;
+    private boolean metadataSet;
+    private boolean sandboxTimeoutSecondsSet;
+    private boolean readyTimeoutSecondsSet;
+    private boolean requestTimeoutSecondsSet;
+    private boolean renewalExtendSecondsSet;
+    private boolean useServerProxySet;
+
     @Override
     public String getType() {
         return "opensandbox";
@@ -60,6 +73,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
     public void setEndpoint(String endpoint) {
         OpenSandboxEndpoint.parse(endpoint);
         this.endpoint = endpoint.trim();
+        endpointSet = true;
     }
 
     public String getApiKey() {
@@ -68,6 +82,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
 
     public void setApiKey(String apiKey) {
         this.apiKey = apiKey;
+        apiKeySet = apiKey != null;
     }
 
     public String getImage() {
@@ -79,6 +94,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
             throw new IllegalArgumentException("image must not be blank");
         }
         this.image = image;
+        imageSet = true;
     }
 
     public List<String> getEntrypoint() {
@@ -90,6 +106,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
             throw new IllegalArgumentException("entrypoint must not contain blank commands");
         }
         this.entrypoint = List.copyOf(entrypoint);
+        entrypointSet = true;
     }
 
     public Map<String, String> getResourceLimits() {
@@ -110,6 +127,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
                     copy.put(key, value);
                 });
         this.resourceLimits = Map.copyOf(copy);
+        resourceLimitsSet = true;
     }
 
     public String getRestoreSnapshotId() {
@@ -121,6 +139,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
             throw new IllegalArgumentException("restoreSnapshotId must not be blank");
         }
         this.restoreSnapshotId = restoreSnapshotId;
+        restoreSnapshotIdSet = true;
     }
 
     public Map<String, String> getMetadata() {
@@ -141,6 +160,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
                     copy.put(key, value);
                 });
         this.metadata = Map.copyOf(copy);
+        metadataSet = true;
     }
 
     public int getSandboxTimeoutSeconds() {
@@ -150,6 +170,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
     public void setSandboxTimeoutSeconds(int seconds) {
         requirePositive(seconds, "sandboxTimeoutSeconds");
         this.sandboxTimeoutSeconds = seconds;
+        sandboxTimeoutSecondsSet = true;
     }
 
     public int getReadyTimeoutSeconds() {
@@ -159,6 +180,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
     public void setReadyTimeoutSeconds(int seconds) {
         requirePositive(seconds, "readyTimeoutSeconds");
         this.readyTimeoutSeconds = seconds;
+        readyTimeoutSecondsSet = true;
     }
 
     public int getRequestTimeoutSeconds() {
@@ -168,6 +190,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
     public void setRequestTimeoutSeconds(int seconds) {
         requirePositive(seconds, "requestTimeoutSeconds");
         this.requestTimeoutSeconds = seconds;
+        requestTimeoutSecondsSet = true;
     }
 
     public int getRenewalExtendSeconds() {
@@ -196,6 +219,7 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
                             + RenewalPolicy.MAX_EXTEND_SECONDS);
         }
         this.renewalExtendSeconds = seconds;
+        renewalExtendSecondsSet = true;
     }
 
     public boolean isUseServerProxy() {
@@ -204,6 +228,55 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
 
     public void setUseServerProxy(boolean useServerProxy) {
         this.useServerProxy = useServerProxy;
+        useServerProxySet = true;
+    }
+
+    boolean isEndpointSet() {
+        return endpointSet;
+    }
+
+    boolean isApiKeySet() {
+        return apiKeySet;
+    }
+
+    boolean isImageSet() {
+        return imageSet;
+    }
+
+    boolean isEntrypointSet() {
+        return entrypointSet;
+    }
+
+    boolean isResourceLimitsSet() {
+        return resourceLimitsSet;
+    }
+
+    boolean isRestoreSnapshotIdSet() {
+        return restoreSnapshotIdSet;
+    }
+
+    boolean isMetadataSet() {
+        return metadataSet;
+    }
+
+    boolean isSandboxTimeoutSecondsSet() {
+        return sandboxTimeoutSecondsSet;
+    }
+
+    boolean isReadyTimeoutSecondsSet() {
+        return readyTimeoutSecondsSet;
+    }
+
+    boolean isRequestTimeoutSecondsSet() {
+        return requestTimeoutSecondsSet;
+    }
+
+    boolean isRenewalExtendSecondsSet() {
+        return renewalExtendSecondsSet;
+    }
+
+    boolean isUseServerProxySet() {
+        return useServerProxySet;
     }
 
     public static OpenSandboxClientOptions copyOf(OpenSandboxClientOptions source) {
@@ -220,6 +293,18 @@ public class OpenSandboxClientOptions extends SandboxClientOptions {
         copy.setRequestTimeoutSeconds(source.getRequestTimeoutSeconds());
         copy.setRenewalExtendSeconds(source.getRenewalExtendSeconds());
         copy.setUseServerProxy(source.isUseServerProxy());
+        copy.endpointSet = source.endpointSet;
+        copy.apiKeySet = source.apiKeySet;
+        copy.imageSet = source.imageSet;
+        copy.entrypointSet = source.entrypointSet;
+        copy.resourceLimitsSet = source.resourceLimitsSet;
+        copy.restoreSnapshotIdSet = source.restoreSnapshotIdSet;
+        copy.metadataSet = source.metadataSet;
+        copy.sandboxTimeoutSecondsSet = source.sandboxTimeoutSecondsSet;
+        copy.readyTimeoutSecondsSet = source.readyTimeoutSecondsSet;
+        copy.requestTimeoutSecondsSet = source.requestTimeoutSecondsSet;
+        copy.renewalExtendSecondsSet = source.renewalExtendSecondsSet;
+        copy.useServerProxySet = source.useServerProxySet;
         return copy;
     }
 

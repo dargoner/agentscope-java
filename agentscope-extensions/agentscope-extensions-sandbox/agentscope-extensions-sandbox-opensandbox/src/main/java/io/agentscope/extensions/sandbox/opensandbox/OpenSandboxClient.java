@@ -22,6 +22,8 @@ import io.agentscope.harness.agent.sandbox.SandboxException;
 import io.agentscope.harness.agent.sandbox.SandboxState;
 import io.agentscope.harness.agent.sandbox.WorkspaceSpec;
 import io.agentscope.harness.agent.sandbox.json.HarnessSandboxJacksonModule;
+import io.agentscope.harness.agent.sandbox.snapshot.RemoteSandboxSnapshot;
+import io.agentscope.harness.agent.sandbox.snapshot.RemoteSnapshotSpec;
 import io.agentscope.harness.agent.sandbox.snapshot.SandboxSnapshotSpec;
 import java.time.Duration;
 import java.time.Instant;
@@ -83,7 +85,10 @@ public class OpenSandboxClient implements SandboxClient<OpenSandboxClientOptions
         OpenSandboxClientOptions merged = merge(options);
         OpenSandboxState state = new OpenSandboxState();
         state.setSessionId(UUID.randomUUID().toString());
-        state.setWorkspaceSpec(workspaceSpec != null ? workspaceSpec.copy() : new WorkspaceSpec());
+        WorkspaceSpec effectiveWorkspaceSpec =
+                workspaceSpec != null ? workspaceSpec.copy() : new WorkspaceSpec();
+        requireAbsoluteWorkspaceRoot(effectiveWorkspaceSpec.getRoot());
+        state.setWorkspaceSpec(effectiveWorkspaceSpec);
         state.setImage(merged.getImage());
         state.setEntrypoint(merged.getEntrypoint());
         state.setResourceLimits(merged.getResourceLimits());
@@ -100,13 +105,26 @@ public class OpenSandboxClient implements SandboxClient<OpenSandboxClientOptions
 
     @Override
     public Sandbox resume(SandboxState state) {
+        return resume(state, null);
+    }
+
+    @Override
+    public Sandbox resume(SandboxState state, OpenSandboxClientOptions options) {
         if (!(state instanceof OpenSandboxState openSandboxState)) {
             throw new IllegalArgumentException(
                     "Expected OpenSandboxState but got "
                             + (state == null ? "null" : state.getClass().getName()));
         }
-        return new OpenSandbox(
-                openSandboxState, OpenSandboxClientOptions.copyOf(defaultOptions), sdk);
+        OpenSandboxClientOptions merged = merge(options);
+        requireAbsoluteWorkspaceRoot(
+                openSandboxState.getWorkspaceSpec() == null
+                        ? null
+                        : openSandboxState.getWorkspaceSpec().getRoot());
+        if (options == null || !options.isSandboxTimeoutSecondsSet()) {
+            merged.setSandboxTimeoutSeconds(openSandboxState.getSandboxTimeoutSeconds());
+        }
+        openSandboxState.setSandboxTimeoutSeconds(merged.getSandboxTimeoutSeconds());
+        return new OpenSandbox(openSandboxState, merged, sdk);
     }
 
     @Override
@@ -149,6 +167,22 @@ public class OpenSandboxClient implements SandboxClient<OpenSandboxClientOptions
             throw new SandboxException.SandboxConfigurationException(
                     "Failed to deserialize OpenSandbox state", e);
         }
+    }
+
+    /**
+     * {@link RemoteSandboxSnapshot} serializes only its id, so a restored snapshot has no
+     * storage client; re-inject it from the live spec before the snapshot is used.
+     */
+    @Override
+    public SandboxState deserializeState(String json, SandboxSnapshotSpec snapshotSpec) {
+        SandboxState state = deserializeState(json);
+        if (state != null
+                && snapshotSpec instanceof RemoteSnapshotSpec remote
+                && state.getSnapshot() instanceof RemoteSandboxSnapshot snapshot
+                && snapshot.getId() != null) {
+            state.setSnapshot(new RemoteSandboxSnapshot(remote.getClient(), snapshot.getId()));
+        }
+        return state;
     }
 
     public OpenSandboxState describe(String sandboxId) {
@@ -251,18 +285,42 @@ public class OpenSandboxClient implements SandboxClient<OpenSandboxClientOptions
         if (call == null) {
             return merged;
         }
-        merged.setEndpoint(call.getEndpoint());
-        if (call.getApiKey() != null) merged.setApiKey(call.getApiKey());
-        merged.setImage(call.getImage());
-        merged.setEntrypoint(call.getEntrypoint());
-        merged.setResourceLimits(call.getResourceLimits());
-        merged.setRestoreSnapshotId(call.getRestoreSnapshotId());
-        merged.setMetadata(call.getMetadata());
-        merged.setSandboxTimeoutSeconds(call.getSandboxTimeoutSeconds());
-        merged.setReadyTimeoutSeconds(call.getReadyTimeoutSeconds());
-        merged.setRequestTimeoutSeconds(call.getRequestTimeoutSeconds());
-        merged.setRenewalExtendSeconds(call.getRenewalExtendSeconds());
-        merged.setUseServerProxy(call.isUseServerProxy());
+        if (call.isEndpointSet()) {
+            merged.setEndpoint(call.getEndpoint());
+        }
+        if (call.isApiKeySet()) {
+            merged.setApiKey(call.getApiKey());
+        }
+        if (call.isImageSet()) {
+            merged.setImage(call.getImage());
+        }
+        if (call.isEntrypointSet()) {
+            merged.setEntrypoint(call.getEntrypoint());
+        }
+        if (call.isResourceLimitsSet()) {
+            merged.setResourceLimits(call.getResourceLimits());
+        }
+        if (call.isRestoreSnapshotIdSet()) {
+            merged.setRestoreSnapshotId(call.getRestoreSnapshotId());
+        }
+        if (call.isMetadataSet()) {
+            merged.setMetadata(call.getMetadata());
+        }
+        if (call.isSandboxTimeoutSecondsSet()) {
+            merged.setSandboxTimeoutSeconds(call.getSandboxTimeoutSeconds());
+        }
+        if (call.isReadyTimeoutSecondsSet()) {
+            merged.setReadyTimeoutSeconds(call.getReadyTimeoutSeconds());
+        }
+        if (call.isRequestTimeoutSecondsSet()) {
+            merged.setRequestTimeoutSeconds(call.getRequestTimeoutSeconds());
+        }
+        if (call.isRenewalExtendSecondsSet()) {
+            merged.setRenewalExtendSeconds(call.getRenewalExtendSeconds());
+        }
+        if (call.isUseServerProxySet()) {
+            merged.setUseServerProxy(call.isUseServerProxy());
+        }
         return merged;
     }
 
@@ -286,6 +344,16 @@ public class OpenSandboxClient implements SandboxClient<OpenSandboxClientOptions
             throw new IllegalArgumentException(name + " must not be blank");
         }
         return value;
+    }
+
+    static void requireAbsoluteWorkspaceRoot(String workspaceRoot) {
+        if (workspaceRoot == null
+                || workspaceRoot.isBlank()
+                || !workspaceRoot.strip().startsWith("/")) {
+            throw new SandboxException.SandboxConfigurationException(
+                    "OpenSandbox workspaceRoot must be an absolute in-sandbox path but was: "
+                            + workspaceRoot);
+        }
     }
 
     private static Duration requirePositive(Duration value, String name) {

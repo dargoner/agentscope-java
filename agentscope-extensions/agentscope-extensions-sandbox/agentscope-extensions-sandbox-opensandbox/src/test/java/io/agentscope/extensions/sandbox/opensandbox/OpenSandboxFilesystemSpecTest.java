@@ -18,7 +18,9 @@ package io.agentscope.extensions.sandbox.opensandbox;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.agentscope.harness.agent.sandbox.SandboxException;
 import org.junit.jupiter.api.Test;
 
 class OpenSandboxFilesystemSpecTest {
@@ -38,5 +40,18 @@ class OpenSandboxFilesystemSpecTest {
         assertSame(spec, spec.image("ubuntu:24.04"));
         assertSame(spec, spec.cpu("2"));
         assertSame(spec, spec.memory("4Gi"));
+        assertSame(spec, spec.renewalExtendSeconds(600));
+    }
+
+    @Test
+    void workspaceRootMustBeAbsolute() {
+        OpenSandboxFilesystemSpec spec = new OpenSandboxFilesystemSpec();
+
+        assertThrows(
+                SandboxException.SandboxConfigurationException.class,
+                () -> spec.workspaceRoot("relative"));
+        assertThrows(
+                SandboxException.SandboxConfigurationException.class,
+                () -> spec.workspaceRoot(null));
     }
 }

@@ -38,6 +38,7 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
     private final OpenSandboxSdk sdk;
     private OpenSandboxSdk.Handle handle;
     private boolean terminated;
+    private String sandboxCreatedDuringStart;
 
     OpenSandbox(OpenSandboxState state, OpenSandboxClientOptions options, OpenSandboxSdk sdk) {
         super(Objects.requireNonNull(state, "state"));
@@ -48,26 +49,35 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
 
     @Override
     public void start() throws Exception {
-        start(false);
-    }
-
-    /** Connects the recorded sandbox without falling back to creating a replacement. */
-    public void startExisting() throws Exception {
-        start(true);
-    }
-
-    private void start(boolean existingOnly) throws Exception {
-        if (existingOnly) {
-            ensureExistingSandbox();
-        } else {
-            ensureSandbox();
-        }
         try {
             super.start();
         } catch (Exception e) {
             closeHandle();
             throw e;
         }
+    }
+
+    /** Connects the recorded sandbox without falling back to creating a replacement. */
+    public void startExisting() throws Exception {
+        ensureExistingSandbox();
+        try {
+            super.start();
+        } catch (Exception e) {
+            closeHandle();
+            throw e;
+        }
+    }
+
+    @Override
+    protected void doPrepareSandbox() throws Exception {
+        sandboxCreatedDuringStart = null;
+        if (WorkspaceMountSupport.hasBindMounts(state.getWorkspaceSpec())) {
+            log.warn(
+                    "[sandbox-opensandbox] WorkspaceSpec contains bind_mount entries; "
+                            + "OpenSandbox does not apply host bind mounts, so paths are not"
+                            + " mounted.");
+        }
+        ensureSandbox();
     }
 
     private void ensureExistingSandbox() throws Exception {
@@ -105,7 +115,39 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
                 // A successful kill invalidates the id so a later start() creates instead of
                 // reconnecting to a terminating instance.
                 state.setSandboxId(null);
-                state.setWorkspaceRootReady(false);
+                invalidateWorkspaceMetadata();
+            } catch (Exception e) {
+                if (failure == null) {
+                    failure = e;
+                } else {
+                    failure.addSuppressed(e);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    /**
+     * Destroys only the sandbox allocated by the current failed start. A retained sandbox that
+     * existed before this start must remain available for retry.
+     */
+    @Override
+    public void cleanupAfterStartFailure() throws Exception {
+        Exception failure = null;
+        try {
+            closeHandle();
+        } catch (Exception e) {
+            failure = e;
+        }
+        String createdId = sandboxCreatedDuringStart;
+        if (createdId != null && state.isSandboxOwned() && createdId.equals(state.getSandboxId())) {
+            try {
+                sdk.kill(createdId, options);
+                state.setSandboxId(null);
+                invalidateWorkspaceMetadata();
+                sandboxCreatedDuringStart = null;
             } catch (Exception e) {
                 if (failure == null) {
                     failure = e;
@@ -156,9 +198,10 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
         String temp = tempArchive("hydrate");
         handle().write(temp, archive.readAllBytes());
         try {
-            checkedExec("mkdir -p " + shellQuote(getWorkspaceRoot()), getWorkspaceRoot(), 30);
+            // The workspace root may not exist yet, so it cannot be the working directory.
+            checkedExec("mkdir -p " + shellQuote(getWorkspaceRoot()), "/", 30);
             checkedExec(
-                    "tar -xf " + shellQuote(temp) + " -C " + shellQuote(getWorkspaceRoot()),
+                    "tar -xpf " + shellQuote(temp) + " -C " + shellQuote(getWorkspaceRoot()),
                     getWorkspaceRoot(),
                     120);
         } finally {
@@ -168,6 +211,7 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
 
     @Override
     protected void doSetupWorkspace() throws Exception {
+        // The workspace root may not exist yet, so it cannot be the working directory.
         checkedExec("mkdir -p " + shellQuote(getWorkspaceRoot()), "/", 30);
     }
 
@@ -213,7 +257,11 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
             return;
         }
         if (isBlank(state.getSandboxId())) {
-            assign(sdk.create(state, options));
+            if (!state.isSandboxOwned()) {
+                throw new SandboxException.SandboxConfigurationException(
+                        "Non-owned OpenSandbox state requires a sandbox id");
+            }
+            createSandbox();
             return;
         }
         OpenSandboxSdk.Handle connected;
@@ -223,11 +271,13 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
             if (!sdk.isNotFound(error)) {
                 throw error;
             }
-            if (isBlank(state.getRestoreSnapshotId())) {
-                state.setWorkspaceRootReady(false);
-                state.setWorkspaceProjectionHash(null);
+            if (!state.isSandboxOwned()) {
+                throw error;
             }
-            assign(sdk.create(state, options));
+            if (isBlank(state.getRestoreSnapshotId())) {
+                invalidateWorkspaceMetadata();
+            }
+            createSandbox();
             return;
         }
         try {
@@ -245,6 +295,16 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
             throw error;
         }
         assign(connected);
+    }
+
+    private void createSandbox() throws Exception {
+        assign(sdk.create(state, options));
+        sandboxCreatedDuringStart = state.getSandboxId();
+    }
+
+    @Override
+    protected boolean isSandboxAllocationCreatedDuringStart() {
+        return sandboxCreatedDuringStart != null;
     }
 
     private void assign(OpenSandboxSdk.Handle created) {
@@ -279,6 +339,12 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
         OpenSandboxSdk.Handle current = handle;
         handle = null;
         current.close();
+    }
+
+    private void invalidateWorkspaceMetadata() {
+        state.setWorkspaceRootReady(false);
+        state.setWorkspaceProjectionHash(null);
+        state.setProjectedWorkspacePaths(null);
     }
 
     private void cleanup(String path) {

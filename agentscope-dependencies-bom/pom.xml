@@ -184,6 +184,13 @@
                 <scope>import</scope>
             </dependency>
 
+            <!-- OpenSandbox Java SDK -->
+            <dependency>
+                <groupId>com.alibaba.opensandbox</groupId>
+                <artifactId>sandbox</artifactId>
+                <version>${opensandbox.version}</version>
+            </dependency>
+
             <!-- Reactor -->
             <dependency>
                 <groupId>io.projectreactor</groupId>

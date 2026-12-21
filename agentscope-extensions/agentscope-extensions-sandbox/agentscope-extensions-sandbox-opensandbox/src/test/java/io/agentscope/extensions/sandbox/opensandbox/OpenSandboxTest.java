@@ -242,13 +242,56 @@ class OpenSandboxTest {
     }
 
     @Test
+    void cleanupAfterStartFailureKillsOnlySandboxCreatedDuringStart() throws Exception {
+        Fixture fixture = fixture();
+        fixture.sandbox.start();
+
+        fixture.sandbox.cleanupAfterStartFailure();
+
+        assertEquals(List.of("created-id"), fixture.sdk.killedIds);
+        assertNull(fixture.state.getSandboxId());
+    }
+
+    @Test
+    void cleanupAfterStartFailurePreservesReusedSandbox() throws Exception {
+        Fixture fixture = fixture();
+        fixture.state.setSandboxId("retained");
+
+        fixture.sandbox.start();
+        fixture.sandbox.cleanupAfterStartFailure();
+
+        assertTrue(fixture.sdk.killedIds.isEmpty());
+        assertEquals("created-id", fixture.state.getSandboxId());
+    }
+
+    @Test
+    void nonOwnedStateWithoutSandboxIdIsRejected() {
+        Fixture fixture = fixture();
+        fixture.state.setSandboxOwned(false);
+
+        assertThrows(SandboxException.SandboxConfigurationException.class, fixture.sandbox::start);
+        assertEquals(0, fixture.sdk.createCalls);
+    }
+
+    @Test
+    void nonOwnedMissingSandboxIsNotRecreated() {
+        Fixture fixture = fixture();
+        fixture.state.setSandboxId("gone");
+        fixture.state.setSandboxOwned(false);
+        fixture.sdk.connectFailure = new NotFoundException();
+
+        assertThrows(NotFoundException.class, fixture.sandbox::start);
+        assertEquals(0, fixture.sdk.createCalls);
+    }
+
+    @Test
     void hydrateUploadsTarExtractsAndCleansTemporaryFile() throws Exception {
         Fixture fixture = fixture();
         fixture.sandbox.start();
 
         fixture.sandbox.hydrateWorkspace(new ByteArrayInputStream(new byte[] {1, 2, 3}));
 
-        assertTrue(fixture.sdk.handle.commands.stream().anyMatch(c -> c.contains("tar -xf")));
+        assertTrue(fixture.sdk.handle.commands.stream().anyMatch(c -> c.contains("tar -xpf")));
         assertTrue(fixture.sdk.handle.commands.stream().anyMatch(c -> c.contains("rm -f")));
     }
 

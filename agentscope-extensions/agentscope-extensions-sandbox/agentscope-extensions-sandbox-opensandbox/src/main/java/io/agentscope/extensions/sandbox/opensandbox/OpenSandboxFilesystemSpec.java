@@ -82,17 +82,26 @@ public class OpenSandboxFilesystemSpec extends SandboxFilesystemSpec {
         return this;
     }
 
+    public OpenSandboxFilesystemSpec renewalExtendSeconds(int seconds) {
+        options.setRenewalExtendSeconds(seconds);
+        return this;
+    }
+
     public OpenSandboxFilesystemSpec useServerProxy(boolean enabled) {
         options.setUseServerProxy(enabled);
         return this;
     }
 
     public OpenSandboxFilesystemSpec workspaceRoot(String workspaceRoot) {
+        OpenSandboxClient.requireAbsoluteWorkspaceRoot(workspaceRoot);
         defaultWorkspaceSpec.setRoot(workspaceRoot);
         return this;
     }
 
     public OpenSandboxFilesystemSpec workspaceSpec(WorkspaceSpec workspaceSpec) {
+        if (workspaceSpec != null) {
+            OpenSandboxClient.requireAbsoluteWorkspaceRoot(workspaceSpec.getRoot());
+        }
         this.defaultWorkspaceSpec = workspaceSpec;
         return this;
     }
