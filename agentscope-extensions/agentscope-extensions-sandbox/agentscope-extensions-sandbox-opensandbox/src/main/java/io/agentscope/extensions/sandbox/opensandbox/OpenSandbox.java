@@ -5,7 +5,7 @@
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- *     http://www.apache.org/licenses/LICENSE-2.0
+ *      http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -26,6 +26,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -215,6 +216,10 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
         checkedExec("mkdir -p " + shellQuote(getWorkspaceRoot()), "/", 30);
     }
 
+    /**
+     * Removes the workspace directory for explicit cleanup only. Shutdown deliberately preserves
+     * externally managed sandboxes and destroys owned sandboxes through the control plane.
+     */
     @Override
     protected void doDestroyWorkspace() throws Exception {
         checkedExec("rm -rf " + shellQuote(getWorkspaceRoot()), "/", 30);
@@ -359,12 +364,7 @@ public class OpenSandbox extends AbstractBaseSandbox implements SandboxFileTrans
     }
 
     private String tempArchive(String operation) {
-        String session = state.getSessionId() == null ? "unknown" : state.getSessionId();
-        return "/tmp/agentscope-"
-                + operation
-                + "-"
-                + Integer.toHexString(session.hashCode())
-                + ".tar";
+        return "/tmp/agentscope-" + operation + "-" + UUID.randomUUID() + ".tar";
     }
 
     private static void requireAbsolute(String path) {
