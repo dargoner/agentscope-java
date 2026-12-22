@@ -514,12 +514,10 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
                                     Math.max(1, trigger),
                                     Math.min(keep, Math.max(0, conversationBudget / 2)));
                     Set<String> nonPrunable = nonPrunableToolNames(agent);
-                    CompactionConfig pruned =
+                    CompactionConfig effective =
                             nonPrunable.isEmpty()
                                     ? budgeted
                                     : budgeted.withPruneExclusions(nonPrunable);
-                    CompactionConfig effective =
-                            memoryEnabled ? pruned : pruned.withoutMemoryFlush();
                     // Dedicated compaction model when configured; otherwise the executing
                     // agent's per-call model (context pin or identity resolution, else its
                     // default), so the summary follows the model serving the conversation.

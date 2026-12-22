@@ -324,13 +324,6 @@ public class CompactionConfig {
         return new CompactionConfig(b);
     }
 
-    /** Returns a copy with the compaction-time long-term memory flush disabled. */
-    public CompactionConfig withoutMemoryFlush() {
-        Builder b = copy();
-        b.flushBeforeCompact = false;
-        return new CompactionConfig(b);
-    }
-
     /** Copies every field into a fresh Builder so the withers cannot drift apart. */
     private Builder copy() {
         Builder b = new Builder();
