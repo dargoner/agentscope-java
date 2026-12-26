@@ -94,6 +94,7 @@ import io.agentscope.harness.agent.journal.WorkspaceThreadJournalStore;
 import io.agentscope.harness.agent.memory.MemoryConfig;
 import io.agentscope.harness.agent.memory.MemoryConsolidator;
 import io.agentscope.harness.agent.memory.MemoryFlushManager;
+import io.agentscope.harness.agent.memory.compaction.CompactContextTool;
 import io.agentscope.harness.agent.memory.compaction.CompactionConfig;
 import io.agentscope.harness.agent.memory.compaction.ToolResultEvictionConfig;
 import io.agentscope.harness.agent.middleware.AgentTraceMiddleware;
@@ -3293,6 +3294,9 @@ public class HarnessAgent implements Agent, AutoCloseable {
                                     memoryConfig.flushPrompt(),
                                     filesystem);
                     inner.middleware(compactionHook.overflowRecovery());
+                    if (compactionConfig.isCompactContextEnabled()) {
+                        agentToolkit.registerTool(new CompactContextTool());
+                    }
                 }
             }
             ToolResultEvictionMiddleware contextEviction =
