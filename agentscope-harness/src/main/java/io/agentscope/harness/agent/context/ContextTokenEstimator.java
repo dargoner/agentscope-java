@@ -17,7 +17,6 @@ package io.agentscope.harness.agent.context;
 
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.middleware.ModelCallInput;
-import io.agentscope.core.model.GenerateOptions;
 import java.util.List;
 
 /** Replace with an adapter-specific tokenizer when available. Estimates are not provider usage. */
@@ -48,20 +47,7 @@ public interface ContextTokenEstimator {
     }
 
     static ContextTokenEstimator approximate() {
-        TokenAccountingService service = TokenAccountingService.defaults();
-        return input -> {
-            GenerateOptions options =
-                    input.model() == null
-                            ? input.options()
-                            : input.model().resolveOptions(input.options());
-            var estimate =
-                    service.estimate(
-                            new TokenAccountingService.TokenSurface(
-                                    input.messages(),
-                                    input.tools(),
-                                    options == null ? null : options.getResponseFormat()));
-            return new Estimate(estimate.totalTokens(), estimate.method(), estimate.exact());
-        };
+        return ApproximateContextTokenEstimator.INSTANCE;
     }
 
     private static ModelCallInput messagesOnly(ModelCallInput input, List<Msg> messages) {

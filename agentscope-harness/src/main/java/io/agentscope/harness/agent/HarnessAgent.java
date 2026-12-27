@@ -3292,7 +3292,11 @@ public class HarnessAgent implements Agent, AutoCloseable {
                                     learnedWindows,
                                     memoryEnabled,
                                     memoryConfig.flushPrompt(),
-                                    filesystem);
+                                    filesystem,
+                                    disableMemoryTools || !journalEnabled
+                                            ? null
+                                            : effectiveThreadJournalStore,
+                                    resolvedAgentId);
                     inner.middleware(compactionHook.overflowRecovery());
                     if (compactionConfig.isCompactContextEnabled()) {
                         agentToolkit.registerTool(new CompactContextTool());
