@@ -1219,8 +1219,9 @@ class ConversationCompactorTest {
                         .keepMessages(1)
                         .summaryPrompt("{messages}")
                         .build();
+        // ASCII keeps the batch count estimator-independent under CJK-aware token accounting.
         Msg latest = message("LATEST_REQUEST");
-        var history = List.of(message("FIRST_MARKER" + "文字".repeat(1_500) + "LAST_MARKER"), latest);
+        var history = List.of(message("FIRST_MARKER" + "x".repeat(3_000) + "LAST_MARKER"), latest);
 
         var compacted =
                 compactor
