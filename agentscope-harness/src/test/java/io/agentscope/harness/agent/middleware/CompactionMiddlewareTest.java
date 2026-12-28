@@ -142,6 +142,15 @@ class CompactionMiddlewareTest {
         assertTrue(model.calledFlush(), "memory flush must run when hooks are enabled");
     }
 
+    @Test
+    void decimalRatiosFloorOnlyFractionalTokens() {
+        var config = CompactionConfig.builder().triggerRatio(0.58).keepTokensRatio(0.29).build();
+        var resolved = config.resolveForRequestBudget(100, 100, 0);
+        assertEquals(58, resolved.getTriggerTokens());
+        assertEquals(29, resolved.getKeepTokens());
+        assertEquals(56, config.resolveForRequestBudget(100, 101, 2).getTriggerTokens());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void overflowDoesNotRestoreNotificationAlreadyRemovedByFinalPreparation(boolean copiedInput) {
