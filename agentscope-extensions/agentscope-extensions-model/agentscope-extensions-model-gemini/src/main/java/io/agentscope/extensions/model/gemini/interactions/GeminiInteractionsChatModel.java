@@ -327,7 +327,8 @@ public class GeminiInteractionsChatModel extends ChatModelBase implements AutoCl
         return clientOptions;
     }
 
-    GenerateOptions getDefaultOptions() {
+    @Override
+    public GenerateOptions getDefaultOptions() {
         return defaultOptions;
     }
 
