@@ -2050,8 +2050,21 @@ public class ReActAgent extends AgentBase implements AutoCloseable {
                                     Mono.defer(
                                             () ->
                                                     saveStateToSession(scope)
-                                                            .then(Mono.<Msg>empty())));
+                                                            .then(Mono.<Msg>empty())))
+                            .contextWrite(callPublisher(scope));
                 });
+    }
+
+    /**
+     * Context operator binding this call's event publisher ({@code scope::publishEvent}) for
+     * operators upstream of the call chain (request preparation, compaction), read via
+     * {@link AgentEventEmitter#fromCallPublisherContext}.
+     */
+    private static Function<Context, Context> callPublisher(CallExecution scope) {
+        return c ->
+                c.put(
+                        AgentEventEmitter.CALL_PUBLISHER_CONTEXT_KEY,
+                        (AgentEventEmitter) scope::publishEvent);
     }
 
     // ==================== Structured output (per-call) ====================
@@ -2204,7 +2217,8 @@ public class ReActAgent extends AgentBase implements AutoCloseable {
                                         while (ctx.size() > contextSizeBefore) {
                                             ctx.remove(ctx.size() - 1);
                                         }
-                                    });
+                                    })
+                            .contextWrite(callPublisher(scope));
                 });
     }
 
@@ -2271,7 +2285,8 @@ public class ReActAgent extends AgentBase implements AutoCloseable {
                                     Mono.defer(
                                             () ->
                                                     saveStateToSession(scope)
-                                                            .then(Mono.<Msg>empty())));
+                                                            .then(Mono.<Msg>empty())))
+                            .contextWrite(callPublisher(scope));
                 });
     }
 

@@ -24,6 +24,7 @@ import io.agentscope.core.agent.Agent;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.agent.ThreadKey;
 import io.agentscope.core.event.AgentEvent;
+import io.agentscope.core.event.AgentEventEmitter;
 import io.agentscope.core.journal.InvocationRecorder;
 import io.agentscope.core.journal.JournalException;
 import io.agentscope.core.journal.ThreadHistory;
@@ -543,8 +544,8 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
             List<Msg> canonical,
             ToLongFunction<List<Msg>> tokenCounter,
             ToLongFunction<Msg> toolResultTokenCounter) {
-        return Mono.defer(
-                () -> {
+        return Mono.deferContextual(
+                cv -> {
                     RuntimeContext rc = ctx == null ? RuntimeContext.empty() : ctx;
                     List<Msg> prefix = new ArrayList<>();
                     List<Msg> conversation = new ArrayList<>();
@@ -593,7 +594,8 @@ public class CompactionMiddleware implements HarnessRuntimeMiddleware {
                                                             journalKey,
                                                             canonical,
                                                             prefixToRemove)
-                                            : null);
+                                            : null,
+                                    AgentEventEmitter.fromCallPublisherContext(cv).orElse(null));
                     String historyAgentId =
                             journalKey != null
                                     ? journalKey.agentId()
