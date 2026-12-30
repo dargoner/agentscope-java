@@ -157,8 +157,6 @@ class CompactionMiddlewareTest {
         assertEquals(56, config.resolveForRequestBudget(100, 101, 2).getTriggerTokens());
     }
 
-    @TempDir Path workspace;
-
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void overflowDoesNotRestoreNotificationAlreadyRemovedByFinalPreparation(boolean copiedInput) {
